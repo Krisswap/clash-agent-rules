@@ -394,7 +394,7 @@ function main(config, profileName) {
     }
   }
 
-  // 保留每个订阅已有的置顶 PROCESS-NAME/PROCESS-PATH 规则（例如 VRChat.exe），紧随其后插入
+  // 保留每个订阅已有的置顶 PROCESS-NAME/PROCESS-PATH 规则，紧随其后插入
   var topInsertIndex = 0;
   for (var t = 0; t < config.rules.length; t++) {
     var tUpper = String(config.rules[t]).trim().toUpperCase();

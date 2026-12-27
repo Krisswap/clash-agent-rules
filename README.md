@@ -9,7 +9,7 @@
 | 层级 | 目录 / 文件 | 作用 |
 | --- | --- | --- |
 | **网络分流层** | [Script.js](Script.js) / [scripts/claude-only.Script.js](scripts/claude-only.Script.js) | Clash Verge Rev（Mihomo）全局扩展脚本：Claude/Anthropic 锁死单一固定节点、禁 IPv6、海外 DoH 防 DNS 泄露、清理 WebRTC STUN 绕过，可选 Steam/CS2 与国内直连 |
-| **配置与提示词** | [examples/](examples/) · [docs/agent-prompt-template.md](docs/agent-prompt-template.md) | 脱敏版节点/全局/订阅置顶规则示例 + 一句话让 AI 安全改分流的 Prompt 模板 |
+| **配置与提示词** | [examples/](examples/) · [docs/agent-prompt-template.md](docs/agent-prompt-template.md) | 脱敏版节点与全局配置示例 + 一句话让 AI 安全改分流的 Prompt 模板 |
 | **Windows 系统防护层** | [windows-env-guard/](windows-env-guard/) | WinForms 高分屏实时体检 GUI + Kill-Switch 拦截 + 东京/日常时区语言一键切换 + 独立零插件 Chrome + Windows 底层加固/还原脚本（IPv6 / SMHNR / `CoworkVMService`） |
 
 ---
@@ -28,7 +28,7 @@
 
 1. **先备份再改动**：修改任何文件前，必须生成带日期与意图标签的 `.bak` 备份（例如 `Script.js.before-claude-lock-20261210.bak`），出问题秒回滚。
 2. **优先写全局扩展脚本 `Script.js`**：利用 Clash Verge Rev（Mihomo 内核）的全局扩展脚本机制，在 `main(config, profileName)` 中对任意订阅动态注入规则与 DNS 配置——**订阅怎么更新，规则都持久生效**。
-3. **规则自动去重 + 保留订阅置顶项**：脚本自动识别订阅原有的 `MATCH` 默认代理组名、保留每个订阅顶部的自定义 `PROCESS-NAME` 规则（如 VRChat 直连），避免冲突或重复堆叠。
+3. **规则自动去重 + 保留订阅置顶项**：脚本自动识别订阅原有的 `MATCH` 默认代理组名、保留每个订阅顶部的自定义 `PROCESS-NAME` 规则，避免冲突或重复堆叠。
 4. **改完自动校验语法与结构**：用 `node --check` 及模拟配置校验脚本无报错，再在客户端重载生效。
 
 > 完整的可复用指令模板见 [docs/agent-prompt-template.md](docs/agent-prompt-template.md)。
@@ -71,7 +71,6 @@ var OPTIONS = {
 > 节点配置与全局配置参考可查看 `examples/` 目录下的脱敏示例：
 > - [examples/profile.example.yaml](examples/profile.example.yaml)（固定节点 + `select` 代理组示例）
 > - [examples/config-global.example.yaml](examples/config-global.example.yaml)（关闭 IPv6、TUN、unified-delay 关键项）
-> - [examples/profile-rules-prepend.example.yaml](examples/profile-rules-prepend.example.yaml)（订阅级置顶规则示例，如 `VRChat.exe` 直连）
 
 ### 2. 导入到 Clash Verge Rev
 1. 在修改现有配置前，建议先手动复制备份一份原有 `Script.js`。
@@ -97,37 +96,19 @@ node --check Script.js
 
 ---
 
-## 五、与官方 Clash MCP + Skills 方案的区别
+## 五、演化时间线
 
-2026-12-26 `@ClashbyClash` 宣布官方 Clash 客户端（1.0.23 / TestFlight）接入 **MCP + Skills**，允许 Muse / Claude Code / ChatGPT 直接查询配置、修改规则、切换节点与测延迟。两种思路目标一致（让 AI 接管网络分流配置），但定位互补：
+以下时间点记录了本套规则与防护工具在日常使用中的逐步演进（本地原始备份文件未上传，仅发布脱敏后的完整成果）：
 
-| 对比维度 | 本方案（AI 编辑全局 `Script.js` + `.bak` 备份） | 官方 Clash MCP + Skills（1.0.23 / TestFlight） |
-| --- | --- | --- |
-| **客户端要求** | 通用：任意支持全局扩展脚本的 Clash Verge Rev / Mihomo 客户端即可使用 | 需安装支持 MCP + Skills 的特定版本客户端 |
-| **控制方式** | 声明式脚本合并（修改 `Script.js` / 配置并重载） | 结构化实时工具调用（查配置、改规则、切节点、测延迟） |
-| **跨订阅持久性** | 强：订阅更新后全局脚本自动重新注入，不易丢失 | 取决于规则落盘方式与订阅同步机制 |
-| **运行时操作** | 侧重静态分流架构、DNS 防泄露、进程规则模板化 | 擅长实时动态切节点、批量测速、即时排障 |
-| **审计与回滚** | 天然纯文本 + `.bak` 文件 + Git 版本管理，一目了然 | 依赖客户端侧权限控制与操作日志 |
-| **适用组合** | **静态底座**（固定 Claude 锁节点、防泄露、游戏/国内直连规则） | **动态副驾**（日常临时切节点、测延迟、查实时连接状态） |
-
-两套方案并不冲突：用 `Script.js` 把「防泄露底座 + Claude 单节点锁死」钉死，再用 MCP/Skills 做日常实时测速与状态观测，是更稳妥的组合。
-
----
-
-## 六、时间线留痕
-
-以下时间点对应本机 Clash Verge Rev 目录中真实保留的带时间戳 `.bak` 备份演化记录（本地原文件未上传，仅保留演化事实与脱敏后的脚本成果）：
-
-- **2026-11-20**：让 AI 协助添加订阅级置顶进程直连规则（`VRChat.exe`），形成 `before-vrchat-20261120` 备份。
 - **2026-11-24**：建立第一版全局扩展脚本 `Script.js`（224 行），整理国内常用服务直连、腾讯会议进程直连与 `GEOIP,CN,DIRECT,no-resolve`。
 - **2026-12-02**：扩展 `Script.js` 至 492 行（保留 `before-steam-cs2-20261202` 备份），实现 Steam 商店代理 + CS2/5E/完美世界与 Valve ASN 进程级纯直连 + 游戏 DNS 分流。
 - **2026-12-10**：升级 `Script.js` 至 528 行并联动关闭全局 IPv6（保留 `before-claude-lock-20261210` 备份），完成 **Claude / Anthropic 全家桶锁死单一固定节点 + DoH/DNS/WebRTC STUN 防泄露**，并随后配套完成 Windows 侧 `windows-env-guard` 实时体检与 Kill-Switch 环境切换器。
-- **2026-12-26**：`@ClashbyClash` 发帖官宣 Clash 接入 MCP + Skills（1.0.23 / TestFlight）；同日补齐 `CoworkVMService` 防更新反弹自启逻辑。
-- **2026-12-27**：将网络分流层（`Script.js`）与 Windows 防护层（`windows-env-guard/`）完整脱敏打包并开源至本仓库留痕。
+- **2026-12-26**：在 Windows 防护层补齐 `CoworkVMService` 防更新反弹自启逻辑，完善切回日常模式时的清理闭环。
+- **2026-12-27**：将网络分流层（`Script.js`）与 Windows 防护层（`windows-env-guard/`）完整脱敏打包并开源至本仓库。
 
 ---
 
-## 七、脱敏与安全说明
+## 六、脱敏与安全说明
 
 - 本仓库**不包含**任何真实服务器 IP、端口凭据、UUID、REALITY 公钥/Short-ID、订阅链接、密码、API Token、个人用户名或本机绝对路径。
 - 所有节点名称均已替换为占位符 `YOUR_TOKYO_NODE`，示例 IP 仅使用 RFC 5737 文档保留地址（`203.0.113.10`）及公共 DNS 地址（`1.1.1.1` / `8.8.8.8` / `223.5.5.5` / `119.29.29.29`）。
