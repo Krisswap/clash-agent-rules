@@ -1,0 +1,44 @@
+{
+  "expected_ip": "203.0.113.10",
+  "expected_loc": "JP",
+  "expected_dns_country": "Japan",
+  "target_node_label": "YOUR_TOKYO_NODE",
+  "proxy_url": "http://127.0.0.1:7897",
+  "claude_app_id": "Claude_pzs8sxrjxfjjc!Claude",
+  "auto_launch_claude": true,
+  "target_region": {
+    "name": "东京纯净模式",
+    "timezone_id": "Tokyo Standard Time",
+    "iana_tz": "Asia/Tokyo",
+    "geo_id": 122,
+    "locales": [
+      {
+        "label": "日本語 优先（最贴合日本节点，保留中文输入法）",
+        "culture": "ja-JP",
+        "app_locale": "ja",
+        "ui_locale": "ja-JP",
+        "lang_env": "ja_JP.UTF-8",
+        "accept_languages": "ja,en-US,en",
+        "language_order": ["ja", "en-US", "zh-Hans-CN"]
+      },
+      {
+        "label": "English (US) 优先（英文界面易读，保留中文输入法）",
+        "culture": "en-US",
+        "app_locale": "en-US",
+        "ui_locale": "en-US",
+        "lang_env": "en_US.UTF-8",
+        "accept_languages": "en-US,en,ja",
+        "language_order": ["en-US", "ja", "zh-Hans-CN"]
+      }
+    ]
+  },
+  "home_region": {
+    "name": "中国日常模式",
+    "timezone_id": "China Standard Time",
+    "culture": "zh-CN",
+    "geo_id": 45,
+    "language_order": ["zh-Hans-CN", "ja", "en-US"],
+    "edge_accept_languages": "zh-CN,en,en-GB,en-US,ja",
+    "edge_selected_languages": "zh-CN,en,en-GB,en-US,ja"
+  }
+}

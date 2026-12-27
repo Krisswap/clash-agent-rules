@@ -1,8 +1,16 @@
 # clash-agent-rules
 
-> **一句话让 AI 维护 Clash Verge Rev 分流规则与防泄露脚本** — 把 Claude / Anthropic 全家桶锁死在单一固定节点，同时兼顾防 IPv6/DNS/WebRTC 泄露、Steam/CS2 精准直连与国内服务免绕路。
+> **一句话让 AI 维护 Clash Verge Rev 分流规则 + Windows Claude 防风控环境一键切换** — 从网络层（`Script.js` 锁单节点 + 防 IPv6/DNS/WebRTC 泄露）到系统客户端层（`windows-env-guard` 实时体检 GUI + Kill-Switch + 底层加固），开箱即用的脱敏实践仓。
 
-本项目打包整理自作者在 **2026 年 11 月下旬至 12 月上旬** 让 AI Agent（Muse）直接读写本地 Clash Verge Rev 全局扩展脚本（`Script.js`）与配置文件的真实实践与脱敏产物，用于分享思路与时间线留痕。
+本项目打包整理自作者在 **2026 年 11 月下旬至 12 月** 让 AI Agent（Muse / Gemini）直接协助配置本地 Clash Verge Rev 全局扩展脚本（`Script.js`）与 Windows Claude 环境保护工具的真实实践与脱敏产物，用于分享思路与时间线留痕。
+
+## 仓库结构（两层协同）
+
+| 层级 | 目录 / 文件 | 作用 |
+| --- | --- | --- |
+| **网络分流层** | [Script.js](Script.js) / [scripts/claude-only.Script.js](scripts/claude-only.Script.js) | Clash Verge Rev（Mihomo）全局扩展脚本：Claude/Anthropic 锁死单一固定节点、禁 IPv6、海外 DoH 防 DNS 泄露、清理 WebRTC STUN 绕过，可选 Steam/CS2 与国内直连 |
+| **配置与提示词** | [examples/](examples/) · [docs/agent-prompt-template.md](docs/agent-prompt-template.md) | 脱敏版节点/全局/订阅置顶规则示例 + 一句话让 AI 安全改分流的 Prompt 模板 |
+| **Windows 系统防护层** | [windows-env-guard/](windows-env-guard/) | WinForms 高分屏实时体检 GUI + Kill-Switch 拦截 + 东京/日常时区语言一键切换 + 独立零插件 Chrome + Windows 底层加固/还原脚本（IPv6 / SMHNR / `CoworkVMService`） |
 
 ---
 
@@ -79,6 +87,14 @@ var OPTIONS = {
 node --check Script.js
 ```
 
+### 4. 搭配 Windows 客户端防泄露与一键切换器（可选）
+如果你同时使用 Windows 下的 Claude Desktop / 网页版，想进一步保证**时区、地区、首选语言、浏览器指纹与出口节点完全一致**，且在网络体检异常时自动 Kill-Switch 阻止误启 Claude，可直接查看同仓子目录：
+
+- 详细说明：[windows-env-guard/README.md](windows-env-guard/README.md)
+- 配置文件模板：[windows-env-guard/config.example.json](windows-env-guard/config.example.json)（复制为 `config.json` 后填入你的静态 IP / 地区，支持自定义日本/美国/新加坡等）
+- 主程序与启动器：[windows-env-guard/claude_env_switcher.ps1](windows-env-guard/claude_env_switcher.ps1) · [windows-env-guard/Start-ClaudeEnvSwitcher.bat](windows-env-guard/Start-ClaudeEnvSwitcher.bat)
+- Windows 底层加固与还原：[windows-env-guard/harden-windows-network.ps1](windows-env-guard/harden-windows-network.ps1) · [windows-env-guard/restore-windows-network.ps1](windows-env-guard/restore-windows-network.ps1)
+
 ---
 
 ## 五、与官方 Clash MCP + Skills 方案的区别
@@ -105,9 +121,9 @@ node --check Script.js
 - **2026-11-20**：让 AI 协助添加订阅级置顶进程直连规则（`VRChat.exe`），形成 `before-vrchat-20261120` 备份。
 - **2026-11-24**：建立第一版全局扩展脚本 `Script.js`（224 行），整理国内常用服务直连、腾讯会议进程直连与 `GEOIP,CN,DIRECT,no-resolve`。
 - **2026-12-02**：扩展 `Script.js` 至 492 行（保留 `before-steam-cs2-20261202` 备份），实现 Steam 商店代理 + CS2/5E/完美世界与 Valve ASN 进程级纯直连 + 游戏 DNS 分流。
-- **2026-12-10**：升级 `Script.js` 至 528 行并联动关闭全局 IPv6（保留 `before-claude-lock-20261210` 备份），完成 **Claude / Anthropic 全家桶锁死单一固定节点 + DoH/DNS/WebRTC STUN 防泄露**。
-- **2026-12-26**：`@ClashbyClash` 发帖官宣 Clash 接入 MCP + Skills（1.0.23 / TestFlight）。
-- **2026-12-27**：将上述「让 AI 维护 Clash 分流」实践完整脱敏打包并开源至本仓库留痕。
+- **2026-12-10**：升级 `Script.js` 至 528 行并联动关闭全局 IPv6（保留 `before-claude-lock-20261210` 备份），完成 **Claude / Anthropic 全家桶锁死单一固定节点 + DoH/DNS/WebRTC STUN 防泄露**，并随后配套完成 Windows 侧 `windows-env-guard` 实时体检与 Kill-Switch 环境切换器。
+- **2026-12-26**：`@ClashbyClash` 发帖官宣 Clash 接入 MCP + Skills（1.0.23 / TestFlight）；同日补齐 `CoworkVMService` 防更新反弹自启逻辑。
+- **2026-12-27**：将网络分流层（`Script.js`）与 Windows 防护层（`windows-env-guard/`）完整脱敏打包并开源至本仓库留痕。
 
 ---
 

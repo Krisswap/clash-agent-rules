@@ -1,6 +1,7 @@
 # Ignore real local Clash configs, backups, and sensitive files
 *.bak
 *.log
+*.lnk
 *.mmdb
 *.dat
 cache.db
@@ -13,3 +14,11 @@ local.config.json
 .env.*
 .DS_Store
 Thumbs.db
+
+# Ignore local runtime state & browser profiles for windows-env-guard
+windows-env-guard/config.json
+config.json
+state_backup.json
+network_harden_backup.json
+ClaudeBrowserProfile/
+OldAccountBackup*/
