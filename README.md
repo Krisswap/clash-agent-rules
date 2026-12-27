@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | **网络分流层** | [Script.js](Script.js) / [scripts/claude-only.Script.js](scripts/claude-only.Script.js) | Clash Verge Rev（Mihomo）全局扩展脚本：Claude/Anthropic 锁死单一固定节点、禁 IPv6、海外 DoH 防 DNS 泄露、清理 WebRTC STUN 绕过，可选 Steam/CS2 与国内直连 |
 | **配置与提示词** | [examples/](examples/) · [docs/agent-prompt-template.md](docs/agent-prompt-template.md) | 脱敏版节点与全局配置示例 + 一句话让 AI 安全改分流的 Prompt 模板 |
-| **Windows 系统防护层** | [windows-env-guard/](windows-env-guard/) | WinForms 高分屏实时体检 GUI + Kill-Switch 拦截 + 东京/日常时区语言一键切换 + 独立零插件 Chrome + Windows 底层加固/还原脚本（IPv6 / SMHNR / `CoworkVMService`） |
+| **Windows 系统防护层** | [windows-env-guard/](windows-env-guard/) | WinForms 高分屏实时体检 GUI（支持 `auto/tun/system_proxy` 双模式探测）+ 系统环境卫生深度自检（默认代理端口/变量/TUN 网卡名/NTP/`hosts`/本地根证书/RDP&SSH）+ Kill-Switch + 东京/日常时区语言一键切换 + 独立零插件 Chrome + Windows 底层加固/还原脚本（IPv6 / SMHNR / `CoworkVMService`） |
 
 ---
 
@@ -104,15 +104,15 @@ node --check Script.js
 - **2026-12-02**：扩展 `Script.js` 至 492 行（保留 `before-steam-cs2-20261202` 备份），实现 Steam 商店代理 + CS2/5E/完美世界与 Valve ASN 进程级纯直连 + 游戏 DNS 分流。
 - **2026-12-10**：升级 `Script.js` 至 528 行并联动关闭全局 IPv6（保留 `before-claude-lock-20261210` 备份），完成 **Claude / Anthropic 全家桶锁死单一固定节点 + DoH/DNS/WebRTC STUN 防泄露**，并随后配套完成 Windows 侧 `windows-env-guard` 实时体检与 Kill-Switch 环境切换器。
 - **2026-12-26**：在 Windows 防护层补齐 `CoworkVMService` 防更新反弹自启逻辑，完善切回日常模式时的清理闭环。
-- **2026-12-27**：将网络分流层（`Script.js`）与 Windows 防护层（`windows-env-guard/`）完整脱敏打包并开源至本仓库。
+- **2026-12-27**：将网络分流层（`Script.js`）与 Windows 防护层（`windows-env-guard/`）完整脱敏打包并开源至本仓库；随后升级 `windows-env-guard` 支持 `auto / tun / system_proxy` 双模式探测与系统环境卫生深度自检（默认代理端口、常驻代理环境变量、TUN 网卡名、NTP、`hosts`、本地自签根证书与远程服务只读审计），同步将示例配置更新为非默认高位端口与中性 TUN 网卡名。
 
 ---
 
-## 六、脱敏与安全说明
+## 六、脱敏与安全边界说明
 
 - 本仓库**不包含**任何真实服务器 IP、端口凭据、UUID、REALITY 公钥/Short-ID、订阅链接、密码、API Token、个人用户名或本机绝对路径。
 - 所有节点名称均已替换为占位符 `YOUR_TOKYO_NODE`，示例 IP 仅使用 RFC 5737 文档保留地址（`203.0.113.10`）及公共 DNS 地址（`1.1.1.1` / `8.8.8.8` / `223.5.5.5` / `119.29.29.29`）。
-- 本项目仅用于网络分流规则工程化与防 DNS/IPv6 泄露配置参考，请遵守当地法律法规与相关服务条款。
+- **不魔改客户端原则**：本项目仅做本机网络分流规则工程化、防 DNS/IPv6 泄露与系统环境一致性/卫生自检，**不包含任何客户端二进制注入、Hook、逆向篡改或硬件指纹伪造逻辑**。请遵守当地法律法规与相关服务条款。
 
 ## License
 

@@ -97,7 +97,8 @@ $ExpectedIP         = if ($AppCfg -and $AppCfg.expected_ip) { [string]$AppCfg.ex
 $ExpectedLoc        = if ($AppCfg -and $AppCfg.expected_loc) { [string]$AppCfg.expected_loc } else { "JP" }
 $ExpectedDnsCountry = if ($AppCfg -and $AppCfg.expected_dns_country) { [string]$AppCfg.expected_dns_country } else { "Japan" }
 $TargetNodeLabel    = if ($AppCfg -and $AppCfg.target_node_label) { [string]$AppCfg.target_node_label } else { "YOUR_STATIC_NODE" }
-$ProxyUrl           = if ($AppCfg -and $AppCfg.proxy_url) { [string]$AppCfg.proxy_url } else { "http://127.0.0.1:7897" }
+$ProxyMode          = if ($AppCfg -and $AppCfg.proxy_mode) { [string]$AppCfg.proxy_mode } else { "auto" }
+$ProxyUrl           = if ($AppCfg -and $AppCfg.proxy_url) { [string]$AppCfg.proxy_url } else { "http://127.0.0.1:28491" }
 $ClaudeAppId        = if ($AppCfg -and $AppCfg.claude_app_id) { [string]$AppCfg.claude_app_id } else { "Claude_pzs8sxrjxfjjc!Claude" }
 $DefaultAutoLaunch  = if ($AppCfg -and $null -ne $AppCfg.auto_launch_claude) { [bool]$AppCfg.auto_launch_claude } else { $true }
 
@@ -403,11 +404,41 @@ function Set-ReorderedLanguageList {
     }
 }
 
+function Resolve-ProbeArgs {
+    $res = @{ Mode = "system_proxy"; Label = $ProxyUrl; Args = @("-x", $ProxyUrl) }
+    $tunUp = @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {
+        $_.Status -eq "Up" -and ($_.InterfaceDescription -match '(?i)Meta|Wintun' -or $_.Name -match '(?i)Mihomo|NetAdapter')
+    }).Count -gt 0
+
+    if ($ProxyMode -ieq "tun" -or ($ProxyMode -ieq "auto" -and $tunUp)) {
+        $res.Mode  = "tun"
+        $res.Label = "TUN 透明直连"
+        $res.Args  = @("--noproxy", "*")
+        return $res
+    }
+
+    if ($ProxyMode -ieq "auto") {
+        try {
+            $inet = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings" -ErrorAction SilentlyContinue
+            if ($inet -and $inet.ProxyEnable -eq 1 -and $inet.ProxyServer) {
+                $srv = [string]$inet.ProxyServer
+                if ($srv -notmatch '^https?://') { $srv = "http://$srv" }
+                $res.Mode  = "system_proxy"
+                $res.Label = $srv
+                $res.Args  = @("-x", $srv)
+                return $res
+            }
+        } catch {}
+    }
+    return $res
+}
+
 function Invoke-TraceCheck {
-    param([string]$Url)
+    param([string]$Url, [hashtable]$Probe)
     $info = @{ Ok = $false; IP = ""; Colo = ""; Loc = ""; Raw = "" }
     try {
-        $out = & curl.exe -sS --max-time 6 -x $ProxyUrl $Url 2>&1 | Out-String
+        $curlArgs = @("-sS", "--max-time", "6") + $Probe.Args + @($Url)
+        $out = & curl.exe @curlArgs 2>&1 | Out-String
         $info.Raw = $out.Trim()
         if ($out -match '(?m)^ip=([^\r\n]+)')   { $info.IP   = $Matches[1].Trim() }
         if ($out -match '(?m)^colo=([^\r\n]+)') { $info.Colo = $Matches[1].Trim() }
@@ -418,9 +449,11 @@ function Invoke-TraceCheck {
 }
 
 function Invoke-EdnsCheck {
+    param([hashtable]$Probe)
     $info = @{ Ok = $false; Geo = ""; IP = "" }
     try {
-        $out = & curl.exe -sSL --max-time 7 -x $ProxyUrl "https://edns.ip-api.com/json" 2>&1 | Out-String
+        $curlArgs = @("-sSL", "--max-time", "7") + $Probe.Args + @("https://edns.ip-api.com/json")
+        $out = & curl.exe @curlArgs 2>&1 | Out-String
         $j = $out | ConvertFrom-Json
         if ($j -and $j.dns) {
             $info.Ok  = $true
@@ -429,6 +462,113 @@ function Invoke-EdnsCheck {
         }
     } catch {}
     return $info
+}
+
+function Get-SystemHygieneAudit {
+    $warnings = New-Object System.Collections.Generic.List[string]
+    $notices  = New-Object System.Collections.Generic.List[string]
+
+    # 1. 常见默认代理端口监听检测
+    $knownPorts = @(7890, 7891, 7897, 7898, 7899, 9090, 9097, 10808, 10809)
+    $openKnown = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+        Where-Object { $_.LocalPort -in $knownPorts } |
+        Select-Object -ExpandProperty LocalPort -Unique | Sort-Object)
+    if ($openKnown.Count -gt 0) {
+        $warnings.Add("默认代理端口监听(" + ($openKnown -join ",") + ")")
+    }
+
+    # 2. 常驻代理环境变量检测
+    $proxyEnvFound = @()
+    foreach ($v in @("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")) {
+        $uv = [Environment]::GetEnvironmentVariable($v, "User")
+        $mv = [Environment]::GetEnvironmentVariable($v, "Machine")
+        if ($uv -or $mv) { $proxyEnvFound += $v }
+    }
+    if ($proxyEnvFound.Count -gt 0) {
+        $warnings.Add("全局代理变量(" + ($proxyEnvFound -join ",") + ")")
+    }
+
+    # 3. 系统代理开关检测
+    $sysProxyOn = $false
+    $sysProxySrv = ""
+    try {
+        $inet = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings" -ErrorAction SilentlyContinue
+        if ($inet -and $inet.ProxyEnable -eq 1) {
+            $sysProxyOn = $true
+            $sysProxySrv = [string]$inet.ProxyServer
+            if ($sysProxySrv -match ':(7890|7897|7898|7899|10808|10809)\b') {
+                $warnings.Add("系统代理指向默认端口($sysProxySrv)")
+            } else {
+                $notices.Add("系统代理已开启($sysProxySrv)")
+            }
+        }
+    } catch {}
+
+    # 4. TUN 网卡名称检测
+    $tunNic = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {
+        $_.Status -eq "Up" -and ($_.InterfaceDescription -match '(?i)Meta|Wintun' -or $_.Name -match '(?i)Mihomo|NetAdapter')
+    } | Select-Object -First 1
+    $tunName = if ($tunNic) { [string]$tunNic.Name } else { "" }
+    if ($tunName -and ($tunName -match '(?i)mihomo|clash|sing-?box')) {
+        $warnings.Add("TUN网卡使用默认关键词($tunName)")
+    }
+
+    # 5. NTP 服务器检测
+    $ntpSrv = ""
+    try {
+        $ntpSrv = [string](Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters" -Name "NtpServer" -ErrorAction SilentlyContinue).NtpServer
+    } catch {}
+    if ($ntpSrv -match '(?i)aliyun|cn\.pool|ntsc|tencent|baidu|edu\.cn') {
+        $warnings.Add("NTP为国内服务器($ntpSrv)")
+    }
+
+    # 6. hosts 文件自定义项检测
+    $hostsCount = 0
+    $hostsPath = "$env:SystemRoot\System32\drivers\etc\hosts"
+    if (Test-Path $hostsPath) {
+        $hostsLines = @(Get-Content $hostsPath -ErrorAction SilentlyContinue | Where-Object { $_.Trim() -and $_.Trim() -notmatch '^#' })
+        $hostsCount = $hostsLines.Count
+        if ($hostsCount -gt 0) {
+            $notices.Add("hosts含${hostsCount}条自定义规则")
+        }
+    }
+
+    # 7. 用户区非标准本地自签根证书只读提醒
+    $customCerts = @()
+    try {
+        $customCerts = @(Get-ChildItem Cert:\CurrentUser\Root -ErrorAction SilentlyContinue |
+            Where-Object { $_.Subject -match '(?i)Local CA|SteamTools|Fiddler|Charles|mitmproxy|Burp|Proxyman|Clash|Surge' } |
+            ForEach-Object {
+                if ($_.Subject -match 'CN=([^,]+)') { $Matches[1].Trim() } else { $_.Subject }
+            })
+    } catch {}
+    if ($customCerts.Count -gt 0) {
+        $notices.Add("$($customCerts.Count)个本地工具根证书(" + ($customCerts -join ", ") + ")")
+    }
+
+    # 8. RDP / OpenSSH 服务状态只读提醒
+    $remoteSvcs = @()
+    foreach ($sn in @("TermService", "sshd")) {
+        $s = Get-Service -Name $sn -ErrorAction SilentlyContinue
+        if ($s -and $s.Status -eq "Running") { $remoteSvcs += $sn }
+    }
+    if ($remoteSvcs.Count -gt 0) {
+        $notices.Add("远程服务运行中(" + ($remoteSvcs -join ",") + ")")
+    }
+
+    return [pscustomobject]@{
+        Warnings        = @($warnings)
+        Notices         = @($notices)
+        OpenKnownPorts  = $openKnown
+        ProxyEnvVars    = $proxyEnvFound
+        SysProxyEnabled = $sysProxyOn
+        SysProxyServer  = $sysProxySrv
+        TunName         = $tunName
+        NtpServer       = $ntpSrv
+        HostsCount      = $hostsCount
+        CustomCerts     = $customCerts
+        RemoteServices  = $remoteSvcs
+    }
 }
 
 function Get-FullAudit {
@@ -448,9 +588,11 @@ function Get-FullAudit {
     $userTz    = [Environment]::GetEnvironmentVariable("TZ", "User")
     $userLang  = [Environment]::GetEnvironmentVariable("LANG", "User")
 
-    $trClaude  = Invoke-TraceCheck "https://claude.ai/cdn-cgi/trace"
-    $trApi     = Invoke-TraceCheck "https://api.anthropic.com/cdn-cgi/trace"
-    $edns      = Invoke-EdnsCheck
+    $probe     = Resolve-ProbeArgs
+    $trClaude  = Invoke-TraceCheck "https://claude.ai/cdn-cgi/trace" $probe
+    $trApi     = Invoke-TraceCheck "https://api.anthropic.com/cdn-cgi/trace" $probe
+    $edns      = Invoke-EdnsCheck $probe
+    $hygiene   = Get-SystemHygieneAudit
 
     $ipMatch = $trClaude.Ok -and $trApi.Ok -and ($trClaude.IP -eq $trApi.IP) -and ($trClaude.Loc -eq $ExpectedLoc) -and ($trApi.Loc -eq $ExpectedLoc)
     if ($StrictIpCheck) {
@@ -485,10 +627,13 @@ function Get-FullAudit {
         ClashRunning  = $clash.Running
         ClashMode     = $clash.Mode
         ClashIPv6     = $clash.IPv6
+        ProbeMode     = $probe.Mode
+        ProbeLabel    = $probe.Label
         ClaudeRunning = $claudeRun
         ClaudeTrace   = $trClaude
         ApiTrace      = $trApi
         Edns          = $edns
+        Hygiene       = $hygiene
         IpMatch       = $ipMatch
         DnsMatch      = $dnsMatch
         NetSafe       = $netSafe
@@ -521,7 +666,7 @@ $FontMono  = New-Object System.Drawing.Font("Consolas", 9.0, [System.Drawing.Fon
 
 $Form = New-Object System.Windows.Forms.Form
 $Form.Text = "Claude 纯净环境切换器 ($TargetRegionName)"
-$Form.ClientSize = New-Object System.Drawing.Size((S 820), (S 665))
+$Form.ClientSize = New-Object System.Drawing.Size((S 820), (S 695))
 $Form.StartPosition = "CenterScreen"
 $Form.BackColor = $ColorBg
 $Form.ForeColor = $ColorText
@@ -555,7 +700,7 @@ $Form.Controls.Add($LblModeBanner)
 
 $PanelStatus = New-Object System.Windows.Forms.Panel
 $PanelStatus.Location = New-Object System.Drawing.Point((S 22), (S 86))
-$PanelStatus.Size = New-Object System.Drawing.Size((S 776), (S 228))
+$PanelStatus.Size = New-Object System.Drawing.Size((S 776), (S 258))
 $PanelStatus.BackColor = $ColorCard
 $Form.Controls.Add($PanelStatus)
 
@@ -586,9 +731,10 @@ $ValClash     = Add-StatusRow 104 "Clash Verge 状态："
 $ValTimeZone  = Add-StatusRow 134 "Windows 系统时区："
 $ValLocale    = Add-StatusRow 164 "区域 / 首选语言顺序："
 $ValClient    = Add-StatusRow 194 "Claude 客户端 / 变量："
+$ValHygiene   = Add-StatusRow 224 "环境卫生 / 代理特征："
 
 $PanelOpt = New-Object System.Windows.Forms.Panel
-$PanelOpt.Location = New-Object System.Drawing.Point((S 22), (S 326))
+$PanelOpt.Location = New-Object System.Drawing.Point((S 22), (S 356))
 $PanelOpt.Size = New-Object System.Drawing.Size((S 776), (S 52))
 $PanelOpt.BackColor = $ColorCard
 $Form.Controls.Add($PanelOpt)
@@ -636,11 +782,11 @@ function New-FlatButton {
     return $b
 }
 
-$BtnTarget  = New-FlatButton 22  390 380 48 "一键进入 $TargetRegionName" $ColorGrnBtn
-$BtnHome    = New-FlatButton 418 390 380 48 "一键恢复 $HomeRegionName" $ColorBlueBtn
-$BtnRefresh = New-FlatButton 22  448 250 38 "重新体检 (IP / DNS / IPv6)" $ColorSlate
-$BtnCleanEd = New-FlatButton 285 448 256 38 "打开纯净无插件 Chrome (登录用)" $ColorSlate
-$BtnExtMgr  = New-FlatButton 554 448 244 38 "打开默认 Edge 扩展管理页" $ColorSlate
+$BtnTarget  = New-FlatButton 22  420 380 48 "一键进入 $TargetRegionName" $ColorGrnBtn
+$BtnHome    = New-FlatButton 418 420 380 48 "一键恢复 $HomeRegionName" $ColorBlueBtn
+$BtnRefresh = New-FlatButton 22  478 250 38 "重新体检 (IP / DNS / 卫生)" $ColorSlate
+$BtnCleanEd = New-FlatButton 285 478 256 38 "打开纯净无插件 Chrome (登录用)" $ColorSlate
+$BtnExtMgr  = New-FlatButton 554 478 244 38 "打开默认 Edge 扩展管理页" $ColorSlate
 
 $Form.Controls.AddRange(@($BtnTarget, $BtnHome, $BtnRefresh, $BtnCleanEd, $BtnExtMgr))
 
@@ -652,7 +798,7 @@ $script:LogBox.BackColor = [System.Drawing.Color]::FromArgb(12, 17, 29)
 $script:LogBox.ForeColor = [System.Drawing.Color]::FromArgb(209, 213, 219)
 $script:LogBox.Font = $FontMono
 $script:LogBox.BorderStyle = "FixedSingle"
-$script:LogBox.Location = New-Object System.Drawing.Point((S 22), (S 498))
+$script:LogBox.Location = New-Object System.Drawing.Point((S 22), (S 528))
 $script:LogBox.Size = New-Object System.Drawing.Size((S 776), (S 148))
 $Form.Controls.Add($script:LogBox)
 
@@ -707,8 +853,9 @@ function Update-Dashboard {
     }
 
     if ($a.ClashRunning) {
-        $modeTip = if ($a.ClashMode -eq "global") { "全局模式 (最严谨)" } elseif ($a.ClashMode -eq "rule") { "规则模式 (已由 Script.js 锁定节点)" } else { $a.ClashMode }
-        $ValClash.Text = "运行中  $modeTip | 核心 IPv6=$($a.ClashIPv6)"
+        $modeTip = if ($a.ClashMode -eq "global") { "全局模式" } elseif ($a.ClashMode -eq "rule") { "规则模式 (Script.js 锁节点)" } else { $a.ClashMode }
+        $tunTip  = if ($a.Hygiene.TunName) { "TUN=$($a.Hygiene.TunName)" } else { "TUN=未开" }
+        $ValClash.Text = "运行中  $modeTip | $tunTip | 探测=$($a.ProbeLabel) | IPv6=$($a.ClashIPv6)"
         $ValClash.ForeColor = if ($a.ClashIPv6 -eq "false") { $ColorGreen } else { $ColorAmber }
     } else {
         $ValClash.Text = "未运行！请先启动 Clash Verge Rev 并确认选中 $TargetNodeLabel"
@@ -726,6 +873,18 @@ function Update-Dashboard {
     $ValClient.Text = "Claude 客户端: $cState | 用户变量: $envStr"
     $ValClient.ForeColor = $ColorText
 
+    $h = $a.Hygiene
+    if ($h.Warnings.Count -eq 0 -and $h.Notices.Count -eq 0) {
+        $ValHygiene.Text = "极净  无默认代理端口 / 无代理变量 / NTP 与 hosts 正常"
+        $ValHygiene.ForeColor = $ColorGreen
+    } elseif ($h.Warnings.Count -eq 0) {
+        $ValHygiene.Text = "良好  零默认代理特征 | 提示: $($h.Notices.Count) 项 (详见下方日志)"
+        $ValHygiene.ForeColor = $ColorGreen
+    } else {
+        $ValHygiene.Text = "建议优化  $($h.Warnings -join ' ; ')"
+        $ValHygiene.ForeColor = $ColorAmber
+    }
+
     if ($UsingExampleConfig) {
         $LblModeBanner.Text = "提示：正在使用 config.example.json（未配置 config.json，建议复制并填入你的静态 IP）"
         $LblModeBanner.ForeColor = $ColorAmber
@@ -740,7 +899,11 @@ function Update-Dashboard {
         $LblModeBanner.ForeColor = if ($a.NetSafe) { $ColorAmber } else { $ColorRed }
     }
 
-    Write-Log "体检完成 | IP=$($a.ClaudeTrace.IP) | DNS=$($a.Edns.Geo) | 时区=$($a.TimeZoneId) | 首位语言=$($a.FirstLang)"
+    Write-Log "体检完成 | 探测=$($a.ProbeLabel) | IP=$($a.ClaudeTrace.IP) | DNS=$($a.Edns.Geo) | 时区=$($a.TimeZoneId) | 首位语言=$($a.FirstLang)"
+    $hSummary = "卫生自检 | NTP=$($h.NtpServer) | hosts自定义=$($h.HostsCount) | 默认端口=$($h.OpenKnownPorts.Count) | 代理变量=$($h.ProxyEnvVars.Count)"
+    if ($h.Warnings.Count -gt 0) { $hSummary += " | 建议: " + ($h.Warnings -join "; ") }
+    if ($h.Notices.Count -gt 0)  { $hSummary += " | 提示: " + ($h.Notices -join "; ") }
+    Write-Log $hSummary
     Set-ButtonsEnabled $true
 }
 

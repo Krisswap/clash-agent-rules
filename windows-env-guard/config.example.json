@@ -3,7 +3,8 @@
   "expected_loc": "JP",
   "expected_dns_country": "Japan",
   "target_node_label": "YOUR_TOKYO_NODE",
-  "proxy_url": "http://127.0.0.1:7897",
+  "proxy_mode": "auto",
+  "proxy_url": "http://127.0.0.1:28491",
   "claude_app_id": "Claude_pzs8sxrjxfjjc!Claude",
   "auto_launch_claude": true,
   "target_region": {

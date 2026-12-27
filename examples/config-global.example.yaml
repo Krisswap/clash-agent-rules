@@ -1,20 +1,23 @@
 # 脱敏版 Clash Verge Rev 核心配置关键片段（参考 config.yaml）
-# 重点：全局关闭 ipv6，开启 TUN 与 unified-delay，避免多网卡/双栈导致的出口 IP 漂移。
+# 重点：
+#   1. 全局关闭 ipv6，开启 TUN 与 unified-delay，避免多网卡/双栈导致的出口 IP 漂移；
+#   2. 建议将端口从常见默认端口 (7890/7897/7898/7899/9097) 改为自定义高位冷门端口；
+#   3. 建议将 tun.device 改为中性虚拟网卡名（避开默认的 Mihomo / Clash 关键字），并优先使用 TUN 透明路由减少常驻 HTTP_PROXY 环境变量。
 
-mixed-port: 7897
-socks-port: 7898
-port: 7899
+mixed-port: 28491
+socks-port: 28492
+port: 28493
 log-level: info
 allow-lan: false
 ipv6: false
 mode: rule
-external-controller: 127.0.0.1:9097
+external-controller: 127.0.0.1:28497
 secret: CHANGE_ME_SECRET
 
 tun:
   auto-detect-interface: true
   auto-route: true
-  device: Mihomo
+  device: NetAdapter0
   dns-hijack:
     - any:53
   mtu: 1500
