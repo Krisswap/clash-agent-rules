@@ -1,0 +1,35 @@
+# 脱敏版单节点 Clash Verge Rev (Mihomo) 订阅示例
+# 所有地址、UUID、公钥均为占位符，请替换为你自己的合法节点参数。
+
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+ipv6: false
+
+proxies:
+  - name: "YOUR_TOKYO_NODE"
+    type: vless
+    server: 203.0.113.10 # RFC 5737 示例保留地址，请替换为你的节点域名或 IP
+    port: 443
+    uuid: 00000000-0000-0000-0000-000000000000
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: www.example.com
+    client-fingerprint: chrome
+    reality-opts:
+      public-key: YOUR_REALITY_PUBLIC_KEY
+      short-id: YOUR_SHORT_ID
+
+proxy-groups:
+  - name: "节点选择"
+    type: select
+    proxies:
+      - "YOUR_TOKYO_NODE"
+      - DIRECT
+
+rules:
+  - GEOIP,CN,DIRECT,no-resolve
+  - MATCH,节点选择

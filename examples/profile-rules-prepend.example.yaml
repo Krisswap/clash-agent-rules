@@ -1,0 +1,8 @@
+# 订阅级规则追加示例（Clash Verge Rev -> 右键订阅 -> 编辑规则）
+# Script.js 会自动识别并保留订阅最顶部的 PROCESS-NAME / PROCESS-PATH 规则，
+# 例如将 VRChat 等对延迟敏感的客户端放在最顶部直连，与全局 Script.js 协同生效且互不覆盖。
+
+prepend:
+  - 'PROCESS-NAME,VRChat.exe,DIRECT'
+append: []
+delete: []

@@ -1,0 +1,15 @@
+# Ignore real local Clash configs, backups, and sensitive files
+*.bak
+*.log
+*.mmdb
+*.dat
+cache.db
+config.yaml
+profiles.yaml
+verge.yaml
+clash-verge.yaml
+local.config.json
+.env
+.env.*
+.DS_Store
+Thumbs.db
